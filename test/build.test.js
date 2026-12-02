@@ -6,6 +6,7 @@ const existsSync = require('fs').existsSync || require('path').existsSync;
 const fs = require('fs');
 const rm = require('rimraf');
 
+const os = require('os');
 const path = require('path');
 const napi = require('../lib/util/napi.js');
 const versioning = require('../lib/util/versioning.js');
@@ -289,6 +290,29 @@ apps.forEach((app) => {
     run('node-pre-gyp', 'testpackage', '', app, {}, (err) => {
       t.ifError(err);
       t.end();
+    });
+  });
+
+  // a file:// host makes install unpack the tarball from disk instead of downloading it
+  // (app7 is skipped: it stages one tarball per napi version, install looks for all of them)
+  test(app.name + ' installs from a local file ' + app.args, { skip: process.platform === 'win32' || app.name === 'app7' }, (t) => {
+    const mirror_dir = path.join(os.tmpdir(), 'npg-local-mirror', app.name);
+    const env = Object.assign({}, process.env, {
+      [`npm_config_${app.name.replace('-', '_')}_binary_host_mirror`]: `file://${mirror_dir}/`
+    });
+    run('node-pre-gyp', 'reveal', 'staged_tarball --silent', app, {}, (err, staged) => {
+      t.ifError(err);
+      run('node-pre-gyp', 'reveal', 'hosted_tarball --silent', app, { env }, (err2, hosted) => {
+        t.ifError(err2);
+        const target = hosted.trim().split('\n')[0].slice('file://'.length);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(path.join(__dirname, app.name, staged.trim().split('\n')[0]), target);
+        run('node-pre-gyp', 'install', '--update-binary', app, { env }, (err3, stdout) => {
+          t.ifError(err3);
+          t.ok(stdout.includes('is installed via remote'), 'installed from the local tarball');
+          t.end();
+        });
+      });
     });
   });
 

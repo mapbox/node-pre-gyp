@@ -257,10 +257,10 @@ apps.forEach((app) => {
         }
         // Make sure the package contains what we expect
         const entries = [];
-        tar.t({
+        tar.listSync({
           file: tarball_path,
           sync: true,
-          onentry: function(entry) {
+          onEntry: function(entry) {
             entries.push(entry.path);
           }
         });

@@ -259,7 +259,6 @@ apps.forEach((app) => {
         const entries = [];
         tar.listSync({
           file: tarball_path,
-          sync: true,
           onEntry: function(entry) {
             entries.push(entry.path);
           }

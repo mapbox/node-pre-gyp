@@ -1,9 +1,13 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
 
 const test = require('tape');
 const nock = require('nock');
+const tar = require('tar');
 const install = require('../lib/install.js');
 
 test('should follow redirects', (t) => {
@@ -49,4 +53,44 @@ test('should follow redirects', (t) => {
     nock.cleanAll(); // clean this mock
     t.end();
   });
+});
+
+test('download install calls back only after the binary is fully written', (t) => {
+  const origin = 'https://npg-mock-bucket.s3.us-east-1.amazonaws.com';
+  const appDir = path.join(__dirname, 'app1');
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'npg-download-'));
+  // random bytes so gzip can't shrink the tarball: the response body then ends
+  // well before tar has written everything to disk (see #1009)
+  const data = crypto.randomBytes(5 * 1024 * 1024);
+  fs.mkdirSync(path.join(work, 'pkg'));
+  fs.writeFileSync(path.join(work, 'pkg', 'big.bin'), data);
+  const tarball = path.join(work, 'pkg.tar.gz');
+
+  tar.create({ gzip: true, file: tarball, cwd: work }, ['pkg']).then(() => {
+    nock.cleanAll();
+    const scope = nock(origin)
+      .get(/\/node-pre-gyp\/node-pre-gyp-test-app1\/v0.1.0\/Release\/node-v\d+-\S+.tar.gz/)
+      .reply(200, fs.readFileSync(tarball));
+
+    process.chdir(appDir);
+    const opts = {
+      opts: {
+        'build-from-source': false,
+        'update-binary': true
+      }
+    };
+    opts.package_json = JSON.parse(fs.readFileSync('./package.json'));
+    opts.package_json.binary.host = origin;
+
+    install(opts, [], (err) => {
+      t.ifError(err);
+      t.ok(scope.isDone());
+      const extracted = path.join(appDir, 'lib', 'binding', 'big.bin');
+      t.equal(fs.statSync(extracted).size, data.length, 'binary is fully written when install calls back');
+      fs.rmSync(extracted, { force: true });
+      fs.rmSync(work, { recursive: true, force: true });
+      nock.cleanAll();
+      t.end();
+    });
+  }, t.end);
 });

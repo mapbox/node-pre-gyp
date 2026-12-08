@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { createUnzip } = require('zlib');
+const { pipeline } = require('stream/promises');
 const os = require('os');
 
 const tar = require('tar-fs');
@@ -86,22 +87,9 @@ test('verify node fetch with a proxy successfully downloads bcrypt pre-built', (
   };
 
   getBcrypt()
-    .then((stream) => {
-      const unzip = createUnzip();
-      stream
-        .pipe(unzip);
-
-      unzip
-        .pipe(tar.extract(`${downloadDir}`, tarOptions));
-
-      return unzip;
-    })
-    .then((stream) => {
-      return new Promise((resolve, reject) => {
-        stream.on('end', resolve);
-        stream.on('error', reject);
-      });
-    })
+    // wait for tar-fs to finish writing, not for the download to end, so the
+    // cleanup test can't delete the directory while files are still written
+    .then((stream) => pipeline(stream, createUnzip(), tar.extract(downloadDir, tarOptions)))
     // if no errors on download and the file is there that's good enough. napi version
     // differences make it harder to select a version that is loadable, and this test
     // is focused on proxy support.

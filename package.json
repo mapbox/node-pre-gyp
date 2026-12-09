@@ -20,7 +20,7 @@
   "bin": "./bin/node-pre-gyp",
   "main": "./lib/node-pre-gyp.js",
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "dependencies": {
     "consola": "^3.2.3",
@@ -29,7 +29,7 @@
     "node-fetch": "^2.6.7",
     "nopt": "^8.0.0",
     "semver": "^7.5.3",
-    "tar": "^7.5.22"
+    "tar": "^8.1.2"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.714.0",

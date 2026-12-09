@@ -1,9 +1,13 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
 
 const test = require('tape');
 const nock = require('nock');
+const tar = require('tar');
 const install = require('../lib/install.js');
 
 test('should follow redirects', (t) => {
@@ -46,6 +50,80 @@ test('should follow redirects', (t) => {
   install(opts, [], (err) => {
     t.ifError(err); // worked fine
     t.ok(scope.isDone()); // all mocks consumed
+    nock.cleanAll(); // clean this mock
+    t.end();
+  });
+});
+
+test('download install calls back only after the binary is fully written', (t) => {
+  const origin = 'https://npg-mock-bucket.s3.us-east-1.amazonaws.com';
+  const appDir = path.join(__dirname, 'app1');
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'npg-download-'));
+  // random bytes so gzip can't shrink the tarball: the response body then ends
+  // well before tar has written everything to disk (see #1009)
+  const data = crypto.randomBytes(5 * 1024 * 1024);
+  fs.mkdirSync(path.join(work, 'pkg'));
+  fs.writeFileSync(path.join(work, 'pkg', 'big.bin'), data);
+  const tarball = path.join(work, 'pkg.tar.gz');
+
+  tar.create({ gzip: true, file: tarball, cwd: work }, ['pkg']).then(() => {
+    nock.cleanAll();
+    const scope = nock(origin)
+      .get(/\/node-pre-gyp\/node-pre-gyp-test-app1\/v0.1.0\/Release\/node-v\d+-\S+.tar.gz/)
+      .reply(200, fs.readFileSync(tarball));
+
+    process.chdir(appDir);
+    const opts = {
+      opts: {
+        'build-from-source': false,
+        'update-binary': true
+      }
+    };
+    opts.package_json = JSON.parse(fs.readFileSync('./package.json'));
+    opts.package_json.binary.host = origin;
+
+    install(opts, [], (err) => {
+      t.ifError(err);
+      t.ok(scope.isDone());
+      const extracted = path.join(appDir, 'lib', 'binding', 'big.bin');
+      t.equal(fs.statSync(extracted).size, data.length, 'binary is fully written when install calls back');
+      fs.rmSync(extracted, { force: true });
+      fs.rmSync(work, { recursive: true, force: true });
+      nock.cleanAll();
+      t.end();
+    });
+  }, t.end);
+});
+
+test('should escape every plus in the url', (t) => {
+  // always use mock host for this test
+  const origin = 'https://npg-mock-bucket.s3.us-east-1.amazonaws.com';
+
+  nock.cleanAll();
+  const requested = [];
+  nock(origin)
+    .get(() => true)
+    .reply((uri) => {
+      requested.push(uri);
+      return [404];
+    });
+
+  const opts = {
+    opts: {
+      'build-from-source': false,
+      'update-binary': true
+    }
+  };
+
+  opts.package_json = JSON.parse(fs.readFileSync('./package.json'));
+  opts.package_json.version = '0.1.0+build.1';
+  opts.package_json.binary.host = origin;
+  opts.package_json.binary.remote_path = './{version}+{build}';
+  opts.package_json.binary.package_name = '{module_name}-{version}+{build}.tar.gz';
+
+  install(opts, [], (err) => {
+    t.ok(err, 'the mock has no binary');
+    t.deepEqual(requested, ['/0.1.0%2Bbuild.1/app1-0.1.0%2Bbuild.1.tar.gz']);
     nock.cleanAll(); // clean this mock
     t.end();
   });

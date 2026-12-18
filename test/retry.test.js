@@ -287,8 +287,8 @@ test('is_retryable_error matches the retry decision table', (t) => {
   t.notOk(is_retryable_error(null), 'a missing error should not be retryable');
   t.notOk(is_retryable_error({ name: 'AbortError' }), 'a deliberate abort should not be retryable');
   t.notOk(is_retryable_error(new Error('something else entirely')), 'an unknown error should not be retryable');
-  t.ok(is_retryable_error({ type: 'request-timeout' }), 'a node-fetch request timeout should be retryable');
-  t.ok(is_retryable_error({ type: 'body-timeout' }), 'a node-fetch body timeout should be retryable');
+  t.ok(is_retryable_error({ type: 'request-timeout' }), 'a request timeout should be retryable');
+  t.ok(is_retryable_error({ type: 'body-timeout' }), 'a body timeout should be retryable');
   t.ok(is_retryable_error(new Error('socket hang up')), 'a socket hang up should be retryable');
   t.end();
 });

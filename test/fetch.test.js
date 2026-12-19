@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
@@ -127,4 +128,53 @@ test('should escape every plus in the url', (t) => {
     nock.cleanAll(); // clean this mock
     t.end();
   });
+});
+
+// A plain local server, so the request options built by fetch_with_redirects reach a real socket.
+function with_local_server(host, handler, onListening, onUnavailable) {
+  const server = http.createServer(handler);
+  server.once('error', onUnavailable);
+  server.listen(0, host, () => onListening(server, server.address().port));
+}
+
+test('fetch_with_redirects should reach an IPv6 literal host', (t) => {
+  with_local_server('::1', (req, res) => res.end('ok'), (server, port) => {
+    install.fetch_with_redirects(`http://[::1]:${port}/binary.tar.gz`, {}, 10, (err, res) => {
+      t.ifError(err);
+      t.equal(res && res.statusCode, 200);
+      if (res) res.resume();
+      server.close(() => t.end());
+    });
+  }, () => {
+    t.skip('no IPv6 loopback on this machine');
+    t.end();
+  });
+});
+
+test('fetch_with_redirects should send the credentials of the url', (t) => {
+  let authorization;
+  with_local_server('127.0.0.1', (req, res) => {
+    authorization = req.headers.authorization;
+    res.end('ok');
+  }, (server, port) => {
+    install.fetch_with_redirects(`http://us%20er:p%40ss@127.0.0.1:${port}/binary.tar.gz`, {}, 10, (err, res) => {
+      t.ifError(err);
+      t.equal(authorization, 'Basic ' + Buffer.from('us er:p@ss').toString('base64'));
+      if (res) res.resume();
+      server.close(() => t.end());
+    });
+  }, t.end);
+});
+
+test('fetch_with_redirects should report an invalid redirect location', (t) => {
+  with_local_server('127.0.0.1', (req, res) => {
+    res.writeHead(302, { Location: 'http://[invalid' });
+    res.end();
+  }, (server, port) => {
+    install.fetch_with_redirects(`http://127.0.0.1:${port}/binary.tar.gz`, {}, 10, (err) => {
+      t.ok(err, 'the error reaches the callback instead of being thrown');
+      t.match(err && err.message, /Invalid redirect location/);
+      server.close(() => t.end());
+    });
+  }, t.end);
 });

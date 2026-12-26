@@ -1,6 +1,7 @@
 # node-pre-gyp changelog
 
 ## master
+- Fix `spawn EINVAL` on Windows if `npm_config_node_gyp` is not set, for example with Yarn. The node-gyp of the npm next to `node.exe` is found now, and `.cmd` files are started with `cross-spawn` (#715)
 
 ## [3.0.0](https://github.com/mapbox/node-pre-gyp/releases/tag/v3.0.0)
 - Breaking: requires Node.js 22 or newer

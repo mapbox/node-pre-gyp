@@ -1,6 +1,7 @@
 # node-pre-gyp changelog
 
 ## master
+- Fix `publish`, `unpublish` and `info` not recognizing S3 "not found" responses, and `info` crashing on an empty listing (#1047)
 
 ## [3.0.0](https://github.com/mapbox/node-pre-gyp/releases/tag/v3.0.0)
 - Breaking: requires Node.js 22 or newer
